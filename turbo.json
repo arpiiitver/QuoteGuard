@@ -17,6 +17,9 @@
     "test": {
       "dependsOn": [
         "^build"
+      ],
+      "env": [
+        "DATABASE_URL"
       ]
     },
     "dev": {
@@ -38,7 +41,11 @@
       "dependsOn": [
         "build"
       ],
-      "cache": false
+      "cache": false,
+      "passThroughEnv": [
+        "DATABASE_URL",
+        "CI"
+      ]
     }
   }
 }
