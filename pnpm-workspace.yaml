@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Install scripts stay off: these packages work without them.
+allowBuilds:
+  esbuild: false
+  protobufjs: false

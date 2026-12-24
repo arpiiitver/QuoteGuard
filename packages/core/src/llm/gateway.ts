@@ -1,0 +1,164 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { listPriceUsd } from './pricing.js';
+import type { Profiles } from './profiles.js';
+import {
+  LlmError,
+  type CallRecord,
+  type CallRecorder,
+  type Job,
+  type LlmProvider,
+  type Mode,
+  type ProviderId,
+  type ProviderResponse,
+  type Target,
+  type TokenUsage,
+} from './types.js';
+
+export interface GenerateOptions<T> {
+  mode: Mode;
+  job: Job;
+  system: string;
+  prompt: string;
+  schema: z.ZodType<T>;
+  runId?: string;
+  temperature?: number;
+  /** Set false in evals, so one run never mixes models. */
+  allowFallback?: boolean;
+}
+
+export interface GenerateResult<T> {
+  data: T;
+  record: CallRecord;
+}
+
+export interface GatewayOptions {
+  providers: readonly LlmProvider[];
+  profiles: Profiles;
+  record: CallRecorder;
+  /** Called when a record can't be saved. The model's answer is still returned. */
+  onRecordError?: (error: unknown) => void;
+  sleep?: (ms: number) => Promise<void>;
+  timeoutMs?: number;
+}
+
+const MAX_ATTEMPTS = 3;
+/** A longer wait than this usually means the daily quota is gone, so move on. */
+const MAX_WAIT_MS = 20_000;
+const NO_USAGE: TokenUsage = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0 };
+
+export class LlmGateway {
+  private readonly providers: ReadonlyMap<ProviderId, LlmProvider>;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly timeoutMs: number;
+
+  constructor(private readonly options: GatewayOptions) {
+    this.providers = new Map(options.providers.map((provider) => [provider.id, provider]));
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+    this.timeoutMs = options.timeoutMs ?? 120_000;
+  }
+
+  /** The models that would be tried for a job, in order. */
+  targets(mode: Mode, job: Job): Target[] {
+    const profile = this.options.profiles[mode];
+    if (!profile) throw new LlmError('fatal', `Mode "${mode}" is not available yet`);
+    return profile[job].filter((target) => this.providers.has(target.provider));
+  }
+
+  async generate<T>(options: GenerateOptions<T>): Promise<GenerateResult<T>> {
+    const available = this.targets(options.mode, options.job);
+    const targets = options.allowFallback === false ? available.slice(0, 1) : available;
+    const callId = randomUUID();
+    const { $schema: _, ...jsonSchema } = z.toJSONSchema(options.schema);
+
+    let attempt = 0;
+    let lastError = new LlmError('fatal', `No provider is configured for "${options.job}"`);
+    for (const target of targets) {
+      for (let tryNumber = 1; tryNumber <= MAX_ATTEMPTS; tryNumber++) {
+        attempt++;
+        try {
+          return await this.attempt(options, target, jsonSchema, callId, attempt);
+        } catch (error) {
+          if (!(error instanceof LlmError)) throw error;
+          lastError = error;
+          if (error.kind === 'fatal' || tryNumber === MAX_ATTEMPTS) break;
+          if (error.kind === 'invalid_output') continue;
+          const waitMs = error.details.retryAfterMs ?? 1000 * 2 ** (tryNumber - 1);
+          if (waitMs > MAX_WAIT_MS) break;
+          await this.sleep(waitMs);
+        }
+      }
+    }
+    throw lastError;
+  }
+
+  private async attempt<T>(
+    options: GenerateOptions<T>,
+    target: Target,
+    jsonSchema: Record<string, unknown>,
+    callId: string,
+    attempt: number,
+  ): Promise<GenerateResult<T>> {
+    const provider = this.providers.get(target.provider)!;
+    const startedAt = performance.now();
+
+    const save = async (usage: TokenUsage, error?: LlmError): Promise<CallRecord> => {
+      const listPrice = listPriceUsd(target.model, usage);
+      const record: CallRecord = {
+        callId,
+        runId: options.runId ?? null,
+        attempt,
+        mode: options.mode,
+        job: options.job,
+        provider: target.provider,
+        model: target.model,
+        status: error?.kind ?? 'ok',
+        error: error ? error.message.slice(0, 1000) : null,
+        ...usage,
+        latencyMs: Math.round(performance.now() - startedAt),
+        billedUsd: options.mode === 'free' ? 0 : (listPrice ?? 0),
+        listPriceUsd: listPrice,
+      };
+      try {
+        await this.options.record(record);
+      } catch (recordError) {
+        this.options.onRecordError?.(recordError);
+      }
+      return record;
+    };
+
+    let usage = NO_USAGE;
+    try {
+      const response: ProviderResponse = await provider.generate({
+        model: target.model,
+        system: options.system,
+        prompt: options.prompt,
+        jsonSchema,
+        temperature: options.temperature ?? 0,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      usage = response.usage;
+      const data = parseOutput(response.text, options.schema);
+      return { data, record: await save(usage) };
+    } catch (error) {
+      const llmError =
+        error instanceof LlmError ? error : new LlmError('fatal', String(error));
+      await save(usage, llmError);
+      throw llmError;
+    }
+  }
+}
+
+function parseOutput<T>(text: string, schema: z.ZodType<T>): T {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new LlmError('invalid_output', 'Model output was not valid JSON');
+  }
+  const result = schema.safeParse(json);
+  if (!result.success) {
+    throw new LlmError('invalid_output', `Schema mismatch: ${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}
