@@ -3,13 +3,18 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "node dist/migrate.js"
+    "db:migrate": "node dist/migrate.js",
+    "dev:build": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.0",
@@ -17,5 +22,9 @@
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"
   },
-  "devDependencies": { "@types/node": "^22", "@types/pg": "^8", "drizzle-kit": "^0.31.11" }
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/pg": "^8",
+    "drizzle-kit": "^0.31.11"
+  }
 }

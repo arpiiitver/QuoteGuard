@@ -1,1 +1,6 @@
 * text=auto eol=lf
+packages/evals/results/transcripts-*.json linguist-generated
+apps/web/public/recording.json linguist-generated
+*.pdf binary
+*.xlsx binary
+*.png binary

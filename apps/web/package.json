@@ -6,13 +6,28 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build",
     "dev": "vite",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "record": "tsx scripts/record.ts",
+    "e2e": "playwright test"
   },
-  "dependencies": { "react": "^19.3.1", "react-dom": "^19.3.1" },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.0.0",
+    "@quoteguard/core": "workspace:*",
+    "@tanstack/react-query": "^5.108.9",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3"
+  },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.16",
     "vite": "^8.4.0"
   }
 }

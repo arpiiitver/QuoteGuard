@@ -7,14 +7,15 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "turbo run dev",
+    "dev": "turbo run dev dev:build",
     "build": "turbo run build",
     "test": "turbo run test",
     "typecheck": "turbo run typecheck",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @quoteguard/db db:generate",
-    "db:migrate": "turbo run build --filter=@quoteguard/db && pnpm --filter @quoteguard/db db:migrate"
+    "db:migrate": "turbo run build --filter=@quoteguard/db && pnpm --filter @quoteguard/db db:migrate",
+    "e2e": "turbo run e2e"
   },
   "devDependencies": {
     "turbo": "^2.11.17",

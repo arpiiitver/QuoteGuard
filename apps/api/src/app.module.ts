@@ -12,7 +12,7 @@ import { RfqService } from './rfq.service.js';
 import { ScriptedProvider } from './scripted-provider.js';
 import { DB } from './tokens.js';
 
-// Dependencies use explicit @Inject because tsx does not emit decorator metadata.
+// Dependencies use explicit @Inject so the build doesn't depend on decorator metadata.
 @Module({})
 export class AppModule implements OnApplicationShutdown {
   constructor(@Inject(DB) private readonly db: Db) {}

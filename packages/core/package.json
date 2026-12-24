@@ -11,9 +11,9 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev:build": "tsc -p tsconfig.json --watch --preserveWatchOutput"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

@@ -1,4 +1,29 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; line-height: 1.5; }
-main { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; }
-pre { white-space: pre-wrap; padding: 1rem; border: 1px solid color-mix(in srgb, currentColor 20%, transparent); border-radius: 0.5rem; }
-button { font: inherit; padding: 0.5rem 1rem; }
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+
+@theme {
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --color-paper: #f4f6fa;
+  --color-ink: #14213d;
+  --color-soft: #56617a;
+  --color-line: #d8deea;
+  --color-gold: #ffb703;
+  --color-good: #006c10;
+  --color-bad: #b42324;
+  --color-buyer: #257de0;
+  --color-supplier: #f47230;
+}
+
+:root { color-scheme: light; }
+body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+:focus-visible { outline: 2px solid var(--color-buyer); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+@layer components {
+  .btn { @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-[background-color,scale] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-main { @apply bg-ink text-white hover:bg-[#23345c]; }
+  .btn-quiet { @apply border border-line bg-white hover:bg-paper; }
+  .panel { @apply rounded-xl border border-line bg-white; }
+  .field { @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
