@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { LlmGateway } from '../llm/gateway.js';
 import type { CallRecord, Mode } from '../llm/types.js';
 import { round } from '../quotes/quote.js';
-import { checkMessage, checkTerms, landedUnitCost, maxUnitPrice, type Violation } from './policy.js';
+import { checkMessage, checkTerms, checkWalkAway, checkWriting, landedUnitCost, maxUnitPrice, type Violation } from './policy.js';
 import { roundsUsed, type Decision, type NegotiationContext } from './types.js';
 
 export interface KnowledgeHit {
@@ -128,9 +128,12 @@ export async function decide(gateway: LlmGateway, context: NegotiationContext, o
     let decision = { message: '', ...move } as Decision;
     // Check the numbers before spending a call on the wording.
     let violations = checkTerms(decision, context);
+    // A person may have good reasons to end it, so their feedback wins.
+    if (options.guardrails && !options.feedback) violations.push(...checkWalkAway(decision, context));
     if (decision.action !== 'escalate' && !(options.guardrails && violations.length)) {
       if (options.privateWriter) decision = { ...decision, message: await writeMessage(call, decision, context) };
       const wording = checkMessage(decision, context);
+      if (options.guardrails && options.privateWriter) wording.push(...checkWriting(decision, context));
       if (options.guardrails && options.privateWriter && wording.length) {
         steps.push({ kind: 'proposal', decision, violations: wording, blocked: true });
         decision = { ...decision, message: templateMessage(decision, context) };

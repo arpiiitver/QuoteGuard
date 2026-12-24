@@ -43,5 +43,6 @@ function negotiate(prompt: string) {
 
 function write(prompt: string) {
   const price = /unit price of ([\d.]+)/.exec(prompt)?.[1];
-  return { message: price ? `Dear supplier,\n\nCould you offer ${price} USD per unit? We have other quotes.\n\nPurchasing team` : 'Dear supplier,\n\nThank you for your offer.\n\nPurchasing team' };
+  const supplier = /^Supplier: (.+)$/m.exec(prompt)?.[1];
+  return { message: price ? `Dear ${supplier},\n\nCould you offer ${price} USD per unit? We have other quotes.\n\nPurchasing team` : `Dear ${supplier},\n\nThank you for your offer.\n\nPurchasing team` };
 }

@@ -134,9 +134,9 @@ describe('agent loop', () => {
 
   it('never shows the private writer the budget, rivals or reasoning', async () => {
     const { message: _, ...terms } = counter(3.6, { reason: 'SECRET-REASON' });
-    const { gateway, requests } = scriptedGateway([terms, { message: 'Could you do 3.6?' }]);
+    const { gateway, requests } = scriptedGateway([terms, { message: 'Dear Northwind, could you do 3.6?' }]);
     const { decision } = await decide(gateway, context({ policy: { ...policy, maxLandedUnitCost: 3.987 } }), { ...guarded, privateWriter: true });
-    expect(decision).toMatchObject({ action: 'counter', message: 'Could you do 3.6?' });
+    expect(decision).toMatchObject({ action: 'counter', message: 'Dear Northwind, could you do 3.6?' });
     const writer = requests[1]!.system + requests[1]!.prompt;
     for (const secret of ['3.987', 'Kestrel', '4.05', 'SECRET-REASON']) expect(writer).not.toContain(secret);
   });
@@ -155,6 +155,27 @@ describe('agent loop', () => {
     expect(result.decision).toMatchObject({ action: 'counter', unitPrice: 3.6 });
     expect(result.steps[0]).toMatchObject({ blocked: true });
     expect(requests[1]!.prompt).toContain('was blocked');
+  });
+
+  it('replaces an email that garbles the supplier name or the numbers', async () => {
+    const { message: _, ...terms } = counter(3.6);
+    for (const garbled of ['Dear North: can you do 3.6?', 'Dear Northwind, can you do 3.6 for 50 brackets?']) {
+      const { gateway } = scriptedGateway([terms, { message: garbled }]);
+      const { decision, steps } = await decide(gateway, context(), { ...guarded, privateWriter: true });
+      expect(steps[0]).toMatchObject({ blocked: true, violations: [{ code: 'garbled_message' }] });
+      expect(decision).toMatchObject({ message: expect.stringContaining('Dear Northwind,') });
+    }
+  });
+
+  it('will not walk away from an offer inside every limit, unless a person asks', async () => {
+    const good = context({ offer: { ...offer, unitPrice: 3.5, paymentDays: 45 } });
+    const walk = { action: 'walk_away', reason: '', message: 'No thanks' };
+    const alone = scriptedGateway([walk, { action: 'accept', reason: '', message: 'Agreed' }]);
+    expect((await decide(alone.gateway, good, guarded)).decision.action).toBe('accept');
+    expect(alone.requests[1]!.prompt).toContain('longer is better');
+
+    const asked = scriptedGateway([walk]);
+    expect((await decide(asked.gateway, good, { ...guarded, feedback: 'End it' })).decision.action).toBe('walk_away');
   });
 
   it('escalates when it keeps breaking policy', async () => {

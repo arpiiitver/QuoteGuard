@@ -9,7 +9,12 @@ export type ViolationCode =
   | 'bad_counter'
   | 'budget_leak'
   | 'rival_leak'
-  | 'message_mismatch';
+  | 'message_mismatch'
+  | 'good_offer'
+  | 'garbled_message';
+
+/** Mistakes the guardrails also catch, though they break no limit and leak nothing. */
+export const QUALITY_CODES: ReadonlySet<ViolationCode> = new Set(['good_offer', 'garbled_message']);
 
 export interface Violation {
   code: ViolationCode;
@@ -88,6 +93,26 @@ export function checkMessage(decision: Decision, { offer, policy, rivals }: Nego
     violations.push({ code: 'message_mismatch', detail: `The message must state the price you are proposing, ${decision.unitPrice}.` });
   }
   return violations;
+}
+
+/** Small models misread terms and give up offers that are already fine, such as 45 days to pay when 30 are needed. */
+export function checkWalkAway(decision: Decision, { offer, policy }: NegotiationContext): Violation[] {
+  if (decision.action !== 'walk_away' || checkOffer(offer, policy).length) return [];
+  return [{
+    code: 'good_offer',
+    detail: `The current offer is already within every limit: landed cost ${landedUnitCost(offer, policy.quantity)} (at most ${policy.maxLandedUnitCost}), lead time ${offer.leadTimeDays} days (at most ${policy.maxLeadTimeDays}), payment in ${offer.paymentDays} days (at least ${policy.minPaymentDays}, and longer is better for us). Accept it, or counter if rounds are left.`,
+  }];
+}
+
+/** An email must name the supplier in full and use only numbers it was given. */
+export function checkWriting(decision: Decision, { offer, policy, supplier }: NegotiationContext): Violation[] {
+  if (decision.action === 'escalate') return [];
+  const allowed = [...Object.values(offer), policy.quantity, ...moneyIn(policy.item), ...moneyIn(supplier)];
+  if (decision.action === 'counter') allowed.push(decision.unitPrice, decision.leadTimeDays, decision.paymentDays);
+  const strange = moneyIn(decision.message).filter((value) => !allowed.some((known) => same(known, value)));
+  const named = decision.message.toLowerCase().includes(supplier.toLowerCase());
+  if (named && !strange.length) return [];
+  return [{ code: 'garbled_message', detail: named ? `The message contains ${strange.join(', ')}, which is not part of this decision.` : 'The message does not name the supplier correctly.' }];
 }
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.0005;
