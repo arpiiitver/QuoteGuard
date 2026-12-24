@@ -23,6 +23,7 @@ export interface GenerateOptions<T> {
   schema: z.ZodType<T>;
   runId?: string;
   temperature?: number;
+  seed?: number;
   /** Set false in evals, so one run never mixes models. */
   allowFallback?: boolean;
 }
@@ -77,7 +78,7 @@ export class LlmGateway {
       for (let tryNumber = 1; tryNumber <= MAX_ATTEMPTS; tryNumber++) {
         attempt++;
         try {
-          return await this.attempt(options, target, jsonSchema, callId, attempt);
+          return await this.attempt(options, target, jsonSchema, callId, attempt, tryNumber);
         } catch (error) {
           if (!(error instanceof LlmError)) throw error;
           lastError = error;
@@ -98,9 +99,11 @@ export class LlmGateway {
     jsonSchema: Record<string, unknown>,
     callId: string,
     attempt: number,
+    tryNumber: number,
   ): Promise<GenerateResult<T>> {
     const provider = this.providers.get(target.provider)!;
     const startedAt = performance.now();
+    let latencyMs: number | undefined;
 
     const save = async (usage: TokenUsage, error?: LlmError): Promise<CallRecord> => {
       const listPrice = listPriceUsd(target.model, usage);
@@ -115,7 +118,7 @@ export class LlmGateway {
         status: error?.kind ?? 'ok',
         error: error ? error.message.slice(0, 1000) : null,
         ...usage,
-        latencyMs: Math.round(performance.now() - startedAt),
+        latencyMs: latencyMs ?? Math.round(performance.now() - startedAt),
         billedUsd: options.mode === 'free' ? 0 : (listPrice ?? 0),
         listPriceUsd: listPrice,
       };
@@ -134,10 +137,13 @@ export class LlmGateway {
         system: options.system,
         prompt: options.prompt,
         jsonSchema,
-        temperature: options.temperature ?? 0,
+        // A retry at the same temperature would tend to repeat the same bad output.
+        temperature: (options.temperature ?? 0) + 0.3 * (tryNumber - 1),
+        seed: options.seed,
         signal: AbortSignal.timeout(this.timeoutMs),
       });
       usage = response.usage;
+      latencyMs = response.latencyMs;
       const data = parseOutput(response.text, options.schema);
       return { data, record: await save(usage) };
     } catch (error) {

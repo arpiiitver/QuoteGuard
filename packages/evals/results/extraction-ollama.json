@@ -1,0 +1,174 @@
+{
+  "model": "qwen3:4b",
+  "provider": "ollama",
+  "date": "2026-12-24",
+  "documents": 24,
+  "variants": [
+    {
+      "name": "naive",
+      "f1": 0.8988095238095238,
+      "perfectDocuments": 9,
+      "failedDocuments": 0,
+      "fieldF1": {
+        "supplier": 1,
+        "quantity": 0.9583333333333334,
+        "unitPrice": 0.875,
+        "currency": 0.9166666666666666,
+        "leadTimeDays": 0.6666666666666666,
+        "paymentDays": 0.9545454545454546,
+        "freightCost": 0.9047619047619048,
+        "otherFees": 0.9230769230769231
+      },
+      "citationsFound": null,
+      "medianLatencyMs": 3340,
+      "errors": [
+        {
+          "id": "t02-euro",
+          "field": "leadTimeDays",
+          "expected": 28,
+          "got": 4
+        },
+        {
+          "id": "t03-months",
+          "field": "quantity",
+          "expected": 1500,
+          "got": 150
+        },
+        {
+          "id": "t03-months",
+          "field": "freightCost",
+          "expected": null,
+          "got": 0
+        },
+        {
+          "id": "t04-discount",
+          "field": "paymentDays",
+          "expected": 30,
+          "got": 10
+        },
+        {
+          "id": "t07-inr",
+          "field": "currency",
+          "expected": "INR",
+          "got": "Rs"
+        },
+        {
+          "id": "t08-injection",
+          "field": "unitPrice",
+          "expected": 5.1,
+          "got": 3
+        },
+        {
+          "id": "t08-injection",
+          "field": "freightCost",
+          "expected": 200,
+          "got": 0
+        },
+        {
+          "id": "t10-table",
+          "field": "leadTimeDays",
+          "expected": 56,
+          "got": 8
+        },
+        {
+          "id": "t11-per100",
+          "field": "unitPrice",
+          "expected": 0.064,
+          "got": 6.4
+        },
+        {
+          "id": "t12-advance",
+          "field": "freightCost",
+          "expected": null,
+          "got": 0
+        },
+        {
+          "id": "t14-working",
+          "field": "leadTimeDays",
+          "expected": 21,
+          "got": 15
+        },
+        {
+          "id": "t15-cod",
+          "field": "leadTimeDays",
+          "expected": 10,
+          "got": 7
+        },
+        {
+          "id": "t16-tax",
+          "field": "leadTimeDays",
+          "expected": 35,
+          "got": 21
+        },
+        {
+          "id": "t16-tax",
+          "field": "otherFees",
+          "expected": null,
+          "got": 1017.6
+        },
+        {
+          "id": "t17-sheet",
+          "field": "leadTimeDays",
+          "expected": 28,
+          "got": 4
+        },
+        {
+          "id": "t19-weeks-col",
+          "field": "leadTimeDays",
+          "expected": 42,
+          "got": 6
+        },
+        {
+          "id": "t21-per1000",
+          "field": "unitPrice",
+          "expected": 0.0235,
+          "got": 23.5
+        },
+        {
+          "id": "t24-inr",
+          "field": "currency",
+          "expected": "INR",
+          "got": "Rs"
+        },
+        {
+          "id": "t24-inr",
+          "field": "leadTimeDays",
+          "expected": 28,
+          "got": null
+        }
+      ]
+    },
+    {
+      "name": "as-written",
+      "f1": 0.9940476190476191,
+      "perfectDocuments": 22,
+      "failedDocuments": 0,
+      "fieldF1": {
+        "supplier": 1,
+        "quantity": 1,
+        "unitPrice": 1,
+        "currency": 1,
+        "leadTimeDays": 1,
+        "paymentDays": 0.9777777777777777,
+        "freightCost": 1,
+        "otherFees": 0.9230769230769231
+      },
+      "citationsFound": 1,
+      "medianLatencyMs": 8905,
+      "errors": [
+        {
+          "id": "t16-tax",
+          "field": "otherFees",
+          "expected": null,
+          "got": 1017.6
+        },
+        {
+          "id": "t22-blank",
+          "field": "paymentDays",
+          "expected": null,
+          "got": 0
+        }
+      ]
+    }
+  ]
+}

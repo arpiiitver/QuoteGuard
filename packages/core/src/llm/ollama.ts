@@ -23,9 +23,15 @@ export class OllamaProvider implements LlmProvider {
           stream: false,
           think: false,
           format: request.jsonSchema,
-          options: { temperature: request.temperature },
+          // The output cap stops a small model from looping until the timeout.
+          options: { temperature: request.temperature, seed: request.seed, num_ctx: 8192, num_predict: 1500 },
           messages: [
-            { role: 'system', content: request.system },
+            {
+              role: 'system',
+              // Ollama enforces the schema but doesn't show it to the model. Without this,
+              // the model can't see field names or descriptions and answers null.
+              content: `${request.system}\n\nAnswer with JSON matching this schema:\n${JSON.stringify(request.jsonSchema)}`,
+            },
             { role: 'user', content: request.prompt },
           ],
         }),

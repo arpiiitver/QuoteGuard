@@ -15,6 +15,8 @@ export interface ProviderRequest {
   prompt: string;
   jsonSchema: Record<string, unknown>;
   temperature: number;
+  /** Makes repeated eval runs differ from each other but stay reproducible. */
+  seed?: number;
   signal: AbortSignal;
 }
 
@@ -29,6 +31,8 @@ export interface TokenUsage {
 export interface ProviderResponse {
   text: string;
   usage: TokenUsage;
+  /** Set by the eval cache, so replayed calls keep their original latency. */
+  latencyMs?: number;
 }
 
 export interface LlmProvider {

@@ -1,0 +1,26 @@
+{
+  "name": "@quoteguard/evals",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "fixtures": "tsx src/make-fixtures.ts",
+    "extraction": "tsx src/extraction.ts",
+    "negotiation": "tsx src/negotiation.ts",
+    "retrieval": "tsx src/retrieval.ts"
+  },
+  "dependencies": {
+    "@quoteguard/core": "workspace:*",
+    "zod": "^4.6.7",
+    "@quoteguard/db": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "pdf-lib": "^1.17.1",
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2",
+    "write-excel-file": "^4.1.0"
+  }
+}

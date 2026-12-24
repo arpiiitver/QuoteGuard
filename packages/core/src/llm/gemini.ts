@@ -17,6 +17,7 @@ export class GeminiProvider implements LlmProvider {
         config: {
           systemInstruction: request.system,
           temperature: request.temperature,
+          seed: request.seed,
           responseMimeType: 'application/json',
           responseJsonSchema: request.jsonSchema,
           abortSignal: request.signal,
