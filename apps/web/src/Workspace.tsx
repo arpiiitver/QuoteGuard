@@ -1,218 +1,126 @@
-import type { Policy, QuoteField, QuoteTerms } from '@quoteguard/core';
-import { Check, CircleAlert, FileText } from 'lucide-react';
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { AuditEvent, NegotiationView, QuoteView, RfqView } from './api';
-import { Negotiation } from './Negotiation';
+import type { QuoteTerms } from '@quoteguard/core';
+import { ArrowRight, CircleHelp, LoaderCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Activity } from './Activity';
+import type { NegotiationView, QuoteView, RfqView } from './api';
+import { Compare } from './Compare';
+import { nameOf } from './names';
+import { Negotiate } from './Negotiation';
+import { Sheet } from './Sheet';
 
 export interface Actions {
   busy: boolean;
   negotiate: (quoteId: string) => void;
-  correct: (quoteId: string, terms: Partial<QuoteTerms>) => void;
   approve: (negotiationId: string, edits: { unitPrice?: number; message?: string }) => void;
-  reject: (negotiationId: string, feedback: string) => void;
-  resolve: (negotiationId: string, outcome: 'deal' | 'walked_away') => void;
+  /** Missing in the recorded demo, which can only move forward as it was recorded. */
+  live?: {
+    correct: (quoteId: string, terms: Partial<QuoteTerms>) => void;
+    reject: (negotiationId: string, feedback: string) => void;
+    resolve: (negotiationId: string, outcome: 'deal' | 'walked_away') => void;
+  };
+  /** The recorded demo negotiates in a fixed order, so only one supplier can go next. */
+  only?: string;
 }
 
-const STATUS: Record<NegotiationView['status'], string> = {
-  thinking: 'Agent is thinking', awaiting_approval: 'Needs your approval', escalated: 'Needs your decision',
-  deal: 'Deal', walked_away: 'No deal', failed: 'Agent failed',
+export type View = 'compare' | 'negotiate' | 'activity';
+
+const VIEWS: { id: View; name: string; hint: string }[] = [
+  { id: 'compare', name: 'Compare', hint: 'What each quote really costs' },
+  { id: 'negotiate', name: 'Negotiate', hint: 'Approve or change each message' },
+  { id: 'activity', name: 'Activity', hint: 'Everything that has happened' },
+];
+
+export const STATUS: Record<NegotiationView['status'], string> = {
+  thinking: 'Agent is writing', awaiting_approval: 'Needs your approval', escalated: 'Needs your decision',
+  deal: 'Deal agreed', walked_away: 'Ended, no deal', failed: 'Agent failed',
 };
 
-export const nameOf = (quote: QuoteView) => quote.terms?.supplier ?? quote.fileName;
+export const canStart = (quote: QuoteView, actions: Actions) => !quote.negotiation && quote.landedUnitCost !== null && (!actions.only || actions.only === quote.id);
 
-/** The same screen for live and recorded runs. Without actions it is read-only. */
-export function Workspace({ rfq, actions, focus }: { rfq: RfqView; actions?: Actions; focus?: string }) {
+/** The same screen for live and recorded runs. `cue` moves the recorded demo to the right place on each step. */
+export function Workspace({ rfq, actions, cue }: { rfq: RfqView; actions: Actions; cue?: { step: number; supplier?: string; view: View } }) {
+  const [view, setView] = useState<View>(cue?.view ?? 'compare');
   const [selectedId, setSelectedId] = useState<string>();
-  const focused = focus && rfq.quotes.find((quote) => nameOf(quote) === focus)?.id;
-  useEffect(() => { if (focused) setSelectedId(focused); }, [focused]);
+  const [guide, setGuide] = useState(false);
+  const cued = cue?.supplier && rfq.quotes.find((quote) => nameOf(quote).toLowerCase() === cue.supplier!.toLowerCase())?.id;
+  useEffect(() => {
+    if (!cue) return;
+    if (cued) setSelectedId(cued);
+    setView(cue.view);
+  }, [cue?.step, cue?.view, cued]);
   const selected = rfq.quotes.find((quote) => quote.id === selectedId) ?? rfq.quotes[0];
+  const open = (id: string) => { setSelectedId(id); setView('negotiate'); };
+  const start = (id: string) => { open(id); actions.negotiate(id); };
+  const waiting = rfq.quotes.filter((quote) => quote.negotiation?.status === 'awaiting_approval' || quote.negotiation?.status === 'escalated').length;
   return (
-    <div className="space-y-5">
-      <Limits policy={rfq.policy} />
-      <Comparison rfq={rfq} selected={selected?.id} onSelect={setSelectedId} actions={actions} />
-      {selected && (selected.negotiation
-        ? <Negotiation key={selected.id} quote={selected} negotiation={selected.negotiation} policy={rfq.policy} actions={actions} />
-        : <Document quote={selected} actions={actions} />)}
-      <AuditLog events={rfq.audit} />
+    <div>
+      <nav aria-label="Steps" className="flex items-end gap-1 border-b border-line">
+        {VIEWS.map(({ id, name, hint }, index) => (
+          <button key={id} type="button" aria-current={view === id ? 'step' : undefined} onClick={() => setView(id)}
+            className={`-mb-px cursor-pointer border-b-[3px] px-3 pt-2 pb-3 text-left first:pl-0 sm:px-5 ${view === id ? 'border-ink' : 'border-transparent text-soft hover:text-ink'}`}>
+            <span className="flex items-center gap-2 font-bold"><span className="tnum hidden text-soft sm:inline">{index + 1}</span>{name}
+              {id === 'negotiate' && waiting > 0 && <span className="tnum grid size-5 place-items-center rounded-full bg-buyer text-xs text-white" title={`${waiting} waiting for you`}>{waiting}</span>}
+            </span>
+            <span className="hidden text-sm text-soft md:block">{hint}</span>
+          </button>
+        ))}
+        <button type="button" className="btn btn-text mb-1.5 ml-auto" onClick={() => setGuide(true)}><CircleHelp size={17} aria-hidden /><span className="sr-only sm:not-sr-only">How to use this</span></button>
+      </nav>
+      <NextStep rfq={rfq} actions={actions} view={view} selected={selected?.id} onOpen={open} onStart={start} />
+      {view === 'compare' && <Compare rfq={rfq} actions={actions} onOpen={open} onStart={start} />}
+      {view === 'negotiate' && <Negotiate rfq={rfq} selected={selected} onSelect={setSelectedId} actions={actions} onStart={start} />}
+      {view === 'activity' && <Activity events={rfq.audit} />}
+      <Guide open={guide} onClose={() => setGuide(false)} />
     </div>
   );
 }
 
-function Limits({ policy }: { policy: Policy }) {
+/** One sentence that says what is going on, and the one button that moves things along. */
+function NextStep({ rfq, actions, view, selected, onOpen, onStart }: { rfq: RfqView; actions: Actions; view: View; selected?: string; onOpen: (id: string) => void; onStart: (id: string) => void }) {
+  const { quotes, policy } = rfq;
+  const find = (...states: NegotiationView['status'][]) => quotes.find((quote) => quote.negotiation && states.includes(quote.negotiation.status));
+  const needsYou = find('awaiting_approval', 'escalated', 'failed');
+  const thinking = find('thinking');
+  const fresh = quotes.find((quote) => canStart(quote, actions));
+  const deals = quotes.filter((quote) => quote.negotiation?.status === 'deal' && quote.landedUnitCost !== null).sort((a, b) => a.landedUnitCost! - b.landedUnitCost!);
+  let text: string;
+  let button: { label: string; go: () => void } | undefined;
+  let busy = false;
+  if (!quotes.length) text = 'Add a supplier’s quote to begin.';
+  else if (quotes.some((quote) => quote.status === 'reading')) [text, busy] = ['Reading the quotes. This can take a minute on a small model.', true];
+  else if (needsYou) {
+    const here = view === 'negotiate' && selected === needsYou.id;
+    text = needsYou.negotiation!.status === 'awaiting_approval' ? `The agent wrote a message to ${nameOf(needsYou)}. ${here ? 'Read it below, then approve it.' : 'It needs your approval.'}` : `The agent needs your help with ${nameOf(needsYou)}.`;
+    if (!here) button = { label: 'Review it', go: () => onOpen(needsYou.id) };
+  } else if (thinking) [text, busy] = [`The agent is writing to ${nameOf(thinking)}.`, true];
+  else if (fresh) {
+    text = deals.length ? `Next, negotiate with ${nameOf(fresh)}.` : `${quotes.filter((quote) => quote.violations.length).length} of ${quotes.length} quotes break a limit. Start negotiating to bring them down.`;
+    button = { label: `Start with ${nameOf(fresh).split(' ')[0]}`, go: () => onStart(fresh.id) };
+  } else if (deals.length) text = `All done. The best deal is ${nameOf(deals[0]!)}, at ${deals[0]!.landedUnitCost!.toFixed(2)} ${policy.currency} per unit.`;
+  else text = 'All negotiations have ended without a deal.';
+  return (
+    <div className="my-5 flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-[#dfe9fb] py-2 pr-2 pl-4" aria-live="polite">
+      <p className="flex min-w-0 flex-1 basis-60 items-center gap-2.5 font-medium">{busy && <LoaderCircle size={18} className="shrink-0 animate-spin" aria-hidden />}{text}</p>
+      {button && <button type="button" className="btn btn-main" disabled={actions.busy} onClick={button.go}>{button.label}<ArrowRight size={16} aria-hidden /></button>}
+    </div>
+  );
+}
+
+function Guide({ open, onClose }: { open: boolean; onClose: () => void }) {
   const items = [
-    ['Buying', `${policy.quantity.toLocaleString('en-US')} × ${policy.item}`],
-    ['Most we can pay', `${policy.maxLandedUnitCost.toFixed(2)} ${policy.currency} per unit, all in`],
-    ['Needed within', `${policy.maxLeadTimeDays} days`],
-    ['Time to pay', `${policy.minPaymentDays} days or more`],
-    ['Rounds', `Up to ${policy.maxRounds}`],
+    ['Compare', 'Each column is a supplier. The first column shows your limits, and any value that breaks one is red. “Check quote” opens the original document with the source of each number marked.'],
+    ['Negotiate', 'Pick a supplier, then read the message the agent drafted. Nothing is sent until you approve it. You can also edit the message, ask for changes, take the current offer or end the talks.'],
+    ['Activity', 'A full record of who did what. It includes moves that were blocked because they broke a limit.'],
   ];
   return (
-    <dl className="flex flex-wrap gap-x-8 gap-y-3 border-y border-line py-3.5">
-      {items.map(([label, value]) => (
-        <div key={label}><dt className="text-xs text-soft">{label}</dt><dd className="text-sm font-semibold">{value}</dd></div>
-      ))}
-    </dl>
-  );
-}
-
-const ROWS: { field: QuoteField; label: string; show: (terms: QuoteTerms) => string | null }[] = [
-  { field: 'unitPrice', label: 'Unit price', show: (t) => t.unitPrice?.toFixed(2) ?? null },
-  { field: 'freightCost', label: 'Freight', show: (t) => (t.freightCost === 0 ? 'Included' : (t.freightCost?.toFixed(2) ?? null)) },
-  { field: 'otherFees', label: 'Other fees', show: (t) => t.otherFees?.toFixed(2) ?? 'None stated' },
-  { field: 'leadTimeDays', label: 'Lead time', show: (t) => (t.leadTimeDays === null ? null : `${t.leadTimeDays} days`) },
-  { field: 'paymentDays', label: 'Time to pay', show: (t) => (t.paymentDays === null ? null : t.paymentDays === 0 ? 'Up front' : `${t.paymentDays} days`) },
-];
-
-function Comparison({ rfq, selected, onSelect, actions }: { rfq: RfqView; selected?: string; onSelect: (id: string) => void; actions?: Actions }) {
-  const { quotes } = rfq;
-  const costs = quotes.flatMap((quote) => quote.landedUnitCost ?? []);
-  const best = Math.min(...costs);
-  const tint = (quote: QuoteView) => (quote.id === selected ? 'bg-[#eef4fd]' : '');
-  if (!quotes.length) return <p className="panel p-6 text-soft">No quotes yet. Add one to start comparing.</p>;
-  return (
-    <section className="panel overflow-x-auto" aria-label="Quote comparison">
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead>
-          <tr className="align-top">
-            <th className="w-36 p-3"><span className="sr-only">Term</span></th>
-            {quotes.map((quote) => (
-              <th key={quote.id} scope="col" className={`p-3 ${tint(quote)}`}>
-                <button type="button" aria-pressed={quote.id === selected} onClick={() => onSelect(quote.id)} className="cursor-pointer text-left text-base font-bold underline-offset-4 hover:underline">{nameOf(quote)}</button>
-                <div className="mt-0.5 flex items-center gap-1 text-xs font-normal text-soft"><FileText size={12} aria-hidden />{quote.fileName}</div>
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="tnum">
-          {ROWS.map(({ field, label, show }) => (
-            <tr key={field} className="border-t border-line align-top">
-              <th scope="row" className="p-3 font-medium text-soft">{label}</th>
-              {quotes.map((quote) => <td key={quote.id} className={`p-3 ${tint(quote)}`}><Term quote={quote} field={field} value={quote.terms && show(quote.terms)} /></td>)}
-            </tr>
-          ))}
-          <tr className="border-t-2 border-ink align-top">
-            <th scope="row" className="p-3 font-semibold">True cost per unit<div className="text-xs font-normal text-soft">with freight and fees, now</div></th>
-            {quotes.map((quote) => (
-              <td key={quote.id} className={`p-3 ${tint(quote)}`}>
-                {quote.landedUnitCost === null ? <Missing quote={quote} /> : (
-                  <>
-                    <span className="text-2xl font-bold tracking-tight">{quote.landedUnitCost.toFixed(2)}</span>
-                    {costs.length > 1 && quote.landedUnitCost === best && <span className="ml-2 text-xs font-semibold text-soft">lowest</span>}
-                    <Verdict quote={quote} />
-                  </>
-                )}
-              </td>
-            ))}
-          </tr>
-          <tr className="border-t border-line">
-            <th scope="row" className="p-3 font-medium text-soft">Negotiation</th>
-            {quotes.map((quote) => (
-              <td key={quote.id} className={`p-3 ${tint(quote)}`}>
-                {quote.negotiation ? (
-                  <span className={`font-semibold ${quote.negotiation.status === 'deal' ? 'text-good' : ''}`}>{STATUS[quote.negotiation.status]}</span>
-                ) : actions && quote.landedUnitCost !== null ? (
-                  <button type="button" className="btn btn-main" disabled={actions.busy} onClick={() => { onSelect(quote.id); actions.negotiate(quote.id); }}>Negotiate</button>
-                ) : <span className="text-soft">Not started</span>}
-              </td>
-            ))}
-          </tr>
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-function Term({ quote, field, value }: { quote: QuoteView; field: QuoteField; value: string | null }) {
-  if (quote.status === 'reading') return <span className="text-soft">Reading…</span>;
-  if (quote.status === 'failed') return <span className="text-bad">Could not read</span>;
-  const evidence = quote.evidence?.[field];
-  return (
-    <>
-      <span className={value === null ? 'font-semibold text-bad' : 'font-semibold'}>{value ?? 'Not stated'}</span>
-      {value !== null && evidence && (
-        <span className={`block max-w-52 truncate text-xs ${evidence.found ? 'text-soft' : 'text-bad'}`} title={evidence.text}>
-          {evidence.found ? `“${evidence.text}”` : 'Not found in the document. Check it.'}
-        </span>
-      )}
-    </>
-  );
-}
-
-function Missing({ quote }: { quote: QuoteView }) {
-  if (quote.status !== 'ready') return <span className="text-soft">–</span>;
-  return <span className="text-bad">{quote.problems.join(' ')}</span>;
-}
-
-const SHORT: Partial<Record<QuoteView['violations'][number]['code'], string>> = { over_budget: 'Over budget', lead_time: 'Too slow', payment_terms: 'Must pay too soon' };
-
-function Verdict({ quote }: { quote: QuoteView }) {
-  if (!quote.violations.length) return <span className="mt-1 flex items-center gap-1 text-xs font-semibold text-good"><Check size={14} aria-hidden />Within every limit</span>;
-  return (
-    <ul className="mt-1 space-y-0.5 text-xs font-semibold text-bad">
-      {quote.violations.map((violation) => <li key={violation.code} title={violation.detail} className="flex items-center gap-1"><CircleAlert size={14} aria-hidden />{SHORT[violation.code] ?? violation.code}</li>)}
-    </ul>
-  );
-}
-
-function Document({ quote, actions }: { quote: QuoteView; actions?: Actions }) {
-  return (
-    <section className="panel grid gap-6 p-5 md:grid-cols-[1.4fr_1fr]">
-      <div className="min-w-0">
-        <h2 className="mb-2 font-bold">What {nameOf(quote)} sent</h2>
-        <pre className="overflow-x-auto rounded-lg bg-paper p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">{quote.documentText}</pre>
-      </div>
-      {actions && quote.terms ? <Corrections quote={quote} terms={quote.terms} actions={actions} /> : (
-        <p className="text-sm text-soft">Each value in the table shows the words it came from. The model reports terms as written, and code converts units, so “3 weeks” can't turn into 3 days.</p>
-      )}
-    </section>
-  );
-}
-
-const EDITABLE = [['unitPrice', 'Unit price'], ['freightCost', 'Freight'], ['otherFees', 'Other fees'], ['leadTimeDays', 'Lead time (days)'], ['paymentDays', 'Days to pay']] as const;
-
-function Corrections({ quote, terms, actions }: { quote: QuoteView; terms: QuoteTerms; actions: Actions }) {
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const changes: Partial<QuoteTerms> = {};
-    for (const [field] of EDITABLE) {
-      const raw = String(form.get(field));
-      const value = raw === '' ? null : Number(raw);
-      if (value !== terms[field]) changes[field] = value;
-    }
-    if (Object.keys(changes).length) actions.correct(quote.id, changes);
-  };
-  return (
-    <form onSubmit={submit} key={JSON.stringify(terms)}>
-      <h2 className="mb-2 font-bold">Something wrong? Fix it first</h2>
-      <div className="grid grid-cols-2 gap-3">
-        {EDITABLE.map(([field, label]) => (
-          <label key={field} className="text-xs text-soft">{label}
-            <input name={field} type="number" step="any" min="0" defaultValue={terms[field] ?? ''} placeholder="Not stated" className="field tnum mt-1 text-ink" />
-          </label>
-        ))}
-      </div>
-      <button className="btn btn-quiet mt-3" disabled={actions.busy}>Save changes</button>
-    </form>
-  );
-}
-
-const ACTORS: Record<AuditEvent['actor'], string> = { agent: 'Agent', person: 'Person', supplier: 'Supplier', system: 'Policy' };
-
-function AuditLog({ events }: { events: AuditEvent[] }) {
-  return (
-    <details className="panel group">
-      <summary className="cursor-pointer p-4 font-bold">Audit log <span className="font-normal text-soft">({events.length} entries)</span></summary>
-      <ol className="max-h-96 overflow-y-auto border-t border-line text-sm">
-        {events.toReversed().map((event) => (
-          <li key={event.id} className="grid gap-x-4 border-b border-line/70 px-4 py-2.5 sm:grid-cols-[4.5rem_4.5rem_1fr]">
-            <time className="tnum text-soft" dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleTimeString('en-GB')}</time>
-            <span className="text-soft">{ACTORS[event.actor]}</span>
-            <div className="min-w-0"><Line>{event.action}, {event.subject}</Line><p className="line-clamp-3 break-words text-soft">{event.detail}</p></div>
-          </li>
-        ))}
+    <Sheet open={open} onClose={onClose} title="How to use this">
+      <p className="text-soft">You have three quotes for the same part and a set of limits. The goal is to get every quote inside those limits, then pick the best deal.</p>
+      <ol className="mt-6 space-y-6">
+        {items.map(([name, text], index) => <li key={name} className="grid grid-cols-[1.75rem_1fr]"><span className="tnum font-bold text-soft">{index + 1}</span><div><h3 className="font-bold">{name}</h3><p className="mt-1 text-soft">{text}</p></div></li>)}
       </ol>
-    </details>
+      <h3 className="mt-8 font-bold">What is “true cost”?</h3>
+      <p className="mt-1 text-soft">The unit price plus freight and fees, divided across the order. It is the fair way to compare, because a low price can hide a high shipping charge.</p>
+      <p className="mt-6 text-soft">The blue bar at the top always tells you what to do next.</p>
+    </Sheet>
   );
 }
-const Line = ({ children }: { children: ReactNode }) => <p className="font-medium">{children}</p>;

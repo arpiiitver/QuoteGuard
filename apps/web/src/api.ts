@@ -50,6 +50,12 @@ export interface Recording {
   frames: RfqView[];
 }
 
+export async function loadRecording(): Promise<Recording> {
+  const response = await fetch('recording.json');
+  if (!response.ok) throw new Error('The recorded demo could not be loaded.');
+  return (await response.json()) as Recording;
+}
+
 const TOKEN = 'quoteguard-admin';
 
 export async function request<T>(method: string, path: string, body?: object): Promise<T> {

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient
 import { Lock } from 'lucide-react';
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
 import { request, unlock, type ModeInfo } from './api';
+import { Landing } from './landing/Landing';
 import { LiveWorkspace } from './LiveWorkspace';
 import { RecordedWorkspace } from './RecordedWorkspace';
 
@@ -33,32 +34,37 @@ function Shell() {
   // On a static host there is no API. Then this fails and only the recorded demo is offered.
   const { data: info } = useQuery({ queryKey: ['mode'], queryFn: () => request<ModeInfo>('GET', '/mode') });
   const liveId = /^\/live\/([\w-]+)$/.exec(route)?.[1];
+  const home = route === '' || route === '/';
+  const results = route === '/results';
+  useEffect(() => { scrollTo({ top: 0, behavior: 'instant' }); }, [route]);
   const link = (href: string, label: string, active: boolean) => (
-    <a href={href} aria-current={active ? 'page' : undefined} className={`rounded-md px-2.5 py-1.5 text-sm font-medium ${active ? 'bg-white/15 text-white' : 'text-white/75 hover:text-white'}`}>
-      {label}
-    </a>
+    <a href={href} aria-current={active ? 'page' : undefined} className={`rounded-lg px-3 py-2 text-sm font-semibold ${active ? 'bg-ink/8' : 'text-ink/70 hover:text-ink'}`}>{label}</a>
   );
   return (
     <>
-      <header className="bg-ink text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-          <a href="#" className="text-lg font-bold tracking-tight">Quote<span className="text-gold">Guard</span></a>
-          <nav className="flex gap-1">
-            {link('#', 'Workspace', route !== '/results')}
-            {link('#/results', 'Results', route === '/results')}
+      <header className={home ? 'absolute inset-x-0 top-0 z-20' : 'border-b border-line bg-white'}>
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-8">
+          <a href="#" className="wide text-xl font-extrabold tracking-tight" aria-label="QuoteGuard home">QuoteGuard</a>
+          <nav aria-label="Main" className="flex gap-1">
+            {link('#/demo', 'Demo', !home && !results)}
+            {link('#/results', 'Results', results)}
           </nav>
-          {info && <ModeSwitch info={info} mode={mode} onChange={setMode} />}
+          {home || results
+            ? <a href="https://github.com/arpiiitver/QuoteGuard" className="ml-auto hidden rounded-lg px-3 py-2 text-sm font-semibold text-ink/70 hover:text-ink sm:block">Source on GitHub</a>
+            : info && <ModeSwitch info={info} mode={mode} onChange={setMode} />}
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-7">
-        {route === '/results' ? (
-          <Suspense fallback={<p className="text-soft">Loading results…</p>}><Results /></Suspense>
-        ) : liveId ? (
-          <LiveWorkspace key={liveId} id={liveId} mode={mode} />
-        ) : (
-          <RecordedWorkspace live={info !== undefined} mode={mode} />
-        )}
-      </main>
+      {home ? <main><Landing /></main> : (
+        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
+          {results ? (
+            <Suspense fallback={<p className="text-soft">Loading results…</p>}><Results /></Suspense>
+          ) : liveId ? (
+            <LiveWorkspace key={liveId} id={liveId} mode={mode} />
+          ) : (
+            <RecordedWorkspace live={info !== undefined} mode={mode} />
+          )}
+        </main>
+      )}
     </>
   );
 }
@@ -85,11 +91,11 @@ function ModeSwitch({ info, mode, onChange }: { info: ModeInfo; mode: Mode; onCh
   const model = (mode === 'paid' ? paid : info.free).negotiate ?? 'no model available';
   return (
     <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
-      <span className="hidden text-white/70 sm:inline">
-        {model}
+      <span className="hidden text-soft lg:inline">
+        New live runs use {model}
         {mode === 'paid' && paid.spentUsd !== undefined && <span className="tnum"> · ${paid.spentUsd.toFixed(3)} of ${paid.budgetUsd} used</span>}
       </span>
-      <div role="group" aria-label="Model mode for new requests" className="flex rounded-lg bg-white/10 p-0.5">
+      <div role="group" aria-label="Model mode for new requests" className="flex rounded-lg bg-paper p-1">
         {(['free', 'paid'] as const).map((value) => (
           <button
             key={value}
@@ -98,7 +104,7 @@ function ModeSwitch({ info, mode, onChange }: { info: ModeInfo; mode: Mode; onCh
             disabled={value === 'paid' && !paid.configured}
             title={value === 'paid' && !paid.configured ? 'Paid mode is not set up on this server' : undefined}
             onClick={() => choose(value)}
-            className={`flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-3 font-semibold capitalize disabled:cursor-not-allowed disabled:opacity-50 ${mode === value ? 'bg-white text-ink' : 'text-white/80'}`}
+            className={`flex min-h-8 cursor-pointer items-center gap-1 rounded-md px-3 font-semibold capitalize disabled:cursor-not-allowed disabled:opacity-50 ${mode === value ? 'bg-ink text-white' : 'text-soft'}`}
           >
             {value === 'paid' && !paid.unlocked && <Lock size={13} aria-hidden />}
             {value}
@@ -107,8 +113,8 @@ function ModeSwitch({ info, mode, onChange }: { info: ModeInfo; mode: Mode; onCh
       </div>
       {asking && (
         <form className="flex items-center gap-2" onSubmit={(event: FormEvent) => { event.preventDefault(); submit.mutate(); }}>
-          <input autoFocus type="password" autoComplete="current-password" aria-label="Paid mode passcode" placeholder="Passcode" value={passcode} onChange={(event) => setPasscode(event.target.value)} className="w-32 rounded-md bg-white px-2 py-1.5 text-ink" />
-          <button className="cursor-pointer rounded-md bg-gold px-3 py-1.5 font-semibold text-ink" disabled={!passcode || submit.isPending}>Unlock</button>
+          <input autoFocus type="password" autoComplete="current-password" aria-label="Paid mode passcode" placeholder="Passcode" value={passcode} onChange={(event) => setPasscode(event.target.value)} className="field w-32" />
+          <button className="btn btn-main" disabled={!passcode || submit.isPending}>Unlock</button>
           {submit.error && <span role="alert">{submit.error.message}</span>}
         </form>
       )}

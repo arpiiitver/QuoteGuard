@@ -1,29 +1,72 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/archivo/wdth.css';
 
 @theme {
-  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
-  --color-paper: #f4f6fa;
-  --color-ink: #14213d;
-  --color-soft: #56617a;
-  --color-line: #d8deea;
-  --color-gold: #ffb703;
-  --color-good: #006c10;
-  --color-bad: #b42324;
-  --color-buyer: #257de0;
-  --color-supplier: #f47230;
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --color-paper: #f2f5f7;
+  --color-sky: #d3e1ea;
+  --color-ink: #0d1b2a;
+  --color-soft: #51616f;
+  --color-line: #d9e1e7;
+  --color-good: #08704a;
+  --color-bad: #bd2f10;
+  --color-over: #ff4b24;
+  --color-buyer: #1450d2;
+  --color-supplier: #e2551f;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 :root { color-scheme: light; }
 body { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 :focus-visible { outline: 2px solid var(--color-buyer); outline-offset: 2px; }
+::selection { background: #ffd84a; color: var(--color-ink); }
 .tnum { font-variant-numeric: tabular-nums; }
+.wide { font-stretch: 112%; }
+mark { background: #ffe58a; color: inherit; border-radius: 2px; }
 
 @layer components {
-  .btn { @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-[background-color,scale] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-main { @apply bg-ink text-white hover:bg-[#23345c]; }
-  .btn-quiet { @apply border border-line bg-white hover:bg-paper; }
-  .panel { @apply rounded-xl border border-line bg-white; }
-  .field { @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm; }
+  .btn { @apply inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-45; transition: scale 160ms var(--ease-out), background-color 150ms ease; }
+  .btn:active:not(:disabled) { scale: 0.97; }
+  .btn-lg { @apply min-h-12 px-5 text-base; }
+  .btn-main { @apply bg-ink text-white; }
+  .btn-quiet { @apply bg-white; box-shadow: inset 0 0 0 1px var(--color-line); }
+  .btn-text { @apply px-2.5 text-soft; }
+  .panel { @apply rounded-xl bg-white; box-shadow: 0 0 0 1px rgb(13 27 42 / 0.07); }
+  .field { @apply w-full rounded-lg border border-[#aebcc7] bg-white px-3 py-2 text-sm; }
+  .title { @apply text-[clamp(1.8rem,3.2vw,2.8rem)] leading-[1.06] font-extrabold tracking-[-0.025em] text-balance; font-stretch: 112%; }
+  .lede { @apply mt-4 max-w-md text-lg leading-relaxed text-ink/80; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (hover: hover) and (pointer: fine) {
+  .btn-main:hover:not(:disabled) { background: #20344a; }
+  .btn-quiet:hover:not(:disabled) { background: var(--color-paper); }
+  .btn-text:hover:not(:disabled) { color: var(--color-ink); }
+}
+
+/* Price tags that follow the 3D stacks. Position is set per frame, so only opacity transitions. */
+.tag { position: absolute; top: 0; left: 0; display: grid; justify-items: center; opacity: 0; transition: opacity 250ms ease; padding: 0.3rem 0.65rem 0.35rem; border-radius: 0.55rem; background: #fff; font-size: 0.75rem; line-height: 1.2; color: var(--color-soft); white-space: nowrap; box-shadow: 0 6px 18px -8px rgb(13 27 42 / 0.45); }
+.tag b { font-size: 1.15rem; font-variant-numeric: tabular-nums; color: var(--color-good); }
+.tag[data-over='true'] b { color: var(--color-bad); }
+.tag-limit { background: var(--color-buyer); color: #fff; }
+.tag-limit b { color: #fff; font-size: 0.95rem; }
+@media (max-width: 1023px) {
+  .tag { font-size: 0.68rem; padding: 0.2rem 0.45rem; }
+  .tag b { font-size: 0.95rem; }
+  .beat-copy .lede { font-size: 1rem; margin-top: 0.75rem; }
+}
+
+/* Side sheet for a supplier's original quote. It enters and leaves by the same edge. */
+.sheet { position: fixed; inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: none; width: min(34rem, 100vw); max-width: none; background: #fff; color: inherit; overflow-y: auto; overscroll-behavior: contain; transform: translateX(100%); transition: transform 280ms var(--ease-drawer), overlay 280ms allow-discrete, display 280ms allow-discrete; }
+.sheet[open] { transform: none; transition-duration: 380ms; }
+.sheet::backdrop { background: rgb(13 27 42 / 0.4); opacity: 0; transition: opacity 280ms ease, overlay 280ms allow-discrete, display 280ms allow-discrete; }
+.sheet[open]::backdrop { opacity: 1; }
+@starting-style {
+  .sheet[open] { transform: translateX(100%); }
+  .sheet[open]::backdrop { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn { transition: background-color 150ms ease; }
+  .btn:active:not(:disabled) { scale: 1; }
+  .sheet, .sheet[open] { transform: none; transition: none; }
+}

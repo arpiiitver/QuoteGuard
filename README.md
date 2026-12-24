@@ -4,7 +4,11 @@
 
 [Live demo](https://arpiiitver.github.io/QuoteGuard/) (plays back a real run, no sign-up)
 
-![QuoteGuard comparing three quotes and drafting a counteroffer](docs/demo.png)
+![Landing page: three stacks of plates show supplier costs, and a sheet of glass marks the budget limit](docs/landing.png)
+
+The landing page replays a recorded negotiation in 3D. Each plate is 10 cents of cost per unit, and orange plates are over the limit.
+
+![The Negotiate step: a drafted counteroffer waiting for approval](docs/demo.png)
 
 A buyer gets three quotes for the same part: an email, a PDF and a spreadsheet. One hides a tooling fee, one bluffs about its "final price", and one contains text that tries to take over the agent. QuoteGuard turns them into one comparison on true cost, then negotiates with each supplier. A person approves every message, and every step goes to an audit log.
 
@@ -117,7 +121,7 @@ pnpm dev                  # http://127.0.0.1:5173
 | Command | What it does |
 |---|---|
 | `pnpm test` | Unit tests, plus API tests against a real Postgres |
-| `pnpm e2e` | Browser tests with a scripted model (run `pnpm build` first) |
+| `pnpm e2e` | Browser tests with a scripted model (run `pnpm build` first, and stop `pnpm dev`, because both take jobs from the same database) |
 | `pnpm --filter @quoteguard/evals negotiation` | Negotiation eval. Replies are cached, so a stopped run resumes |
 | `pnpm --filter @quoteguard/evals extraction` | Quote reading eval |
 | `pnpm --filter @quoteguard/evals retrieval` | Search eval |
@@ -132,6 +136,6 @@ pnpm dev                  # http://127.0.0.1:5173
 | [packages/db](packages/db) | Postgres schema, pgvector search, local embeddings |
 | [packages/evals](packages/evals) | Test documents, scenarios, scoring and saved results |
 | [apps/api](apps/api) | NestJS API: job queue, live updates, approvals, audit log |
-| [apps/web](apps/web) | React interface and the recorded demo |
+| [apps/web](apps/web) | React interface, 3D landing page (Three.js) and the recorded demo |
 
 Built with TypeScript, NestJS, React, Postgres with pgvector, Drizzle and Vitest. The agent loop is about 100 lines of plain code instead of a framework, so every step can be read and tested.
