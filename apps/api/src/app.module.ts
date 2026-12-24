@@ -1,10 +1,18 @@
 import { Inject, Logger, Module, type DynamicModule, type OnApplicationShutdown } from '@nestjs/common';
-import { createProfiles, GeminiProvider, LlmGateway, OllamaProvider, type LlmProvider } from '@quoteguard/core';
-import { createDb, DB, type Db } from './db.js';
-import type { Env } from './env.js';
-import { LlmController } from './llm.controller.js';
-import { llmCalls } from './schema.js';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AnthropicProvider, createProfiles, GeminiProvider, LlmGateway, OllamaProvider, type LlmProvider } from '@quoteguard/core';
+import { createDb, KnowledgeStore, llmCalls, LocalModels, type Db } from '@quoteguard/db';
+import { PaidAccess } from './access.js';
+import { ApiController } from './api.controller.js';
+import { ENV, type Env } from './env.js';
+import { RfqEvents } from './events.js';
+import { Queue } from './queue.js';
+import { RfqService } from './rfq.service.js';
+import { ScriptedProvider } from './scripted-provider.js';
+import { DB } from './tokens.js';
 
+// Dependencies use explicit @Inject because tsx does not emit decorator metadata.
 @Module({})
 export class AppModule implements OnApplicationShutdown {
   constructor(@Inject(DB) private readonly db: Db) {}
@@ -12,10 +20,15 @@ export class AppModule implements OnApplicationShutdown {
   static register(env: Env): DynamicModule {
     return {
       module: AppModule,
-      controllers: [LlmController],
+      imports: [ThrottlerModule.forRoot([{ limit: 240, ttl: 60_000 }])],
+      controllers: [ApiController],
       providers: [
+        { provide: ENV, useValue: env },
         { provide: DB, useFactory: () => createDb(env.DATABASE_URL) },
-        { provide: LlmGateway, inject: [DB], useFactory: (db: Db) => createGateway(env, db) },
+        { provide: KnowledgeStore, inject: [DB], useFactory: (db: Db) => new KnowledgeStore(db, new LocalModels()) },
+        { provide: LlmGateway, inject: [DB, PaidAccess], useFactory: (db: Db, paid: PaidAccess) => createGateway(env, db, paid) },
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        PaidAccess, Queue, RfqEvents, RfqService,
       ],
     };
   }
@@ -25,15 +38,22 @@ export class AppModule implements OnApplicationShutdown {
   }
 }
 
-function createGateway(env: Env, db: Db): LlmGateway {
+function createGateway(env: Env, db: Db, paid: PaidAccess): LlmGateway {
   const logger = new Logger('LlmGateway');
-  const providers: LlmProvider[] = [new OllamaProvider(env.OLLAMA_BASE_URL)];
-  if (env.GEMINI_API_KEY) providers.push(new GeminiProvider(env.GEMINI_API_KEY));
-  else logger.warn('GEMINI_API_KEY is empty, so only the local Ollama model will be used');
+  const providers: LlmProvider[] = [];
+  if (env.LLM_SCRIPTED) {
+    providers.push(new ScriptedProvider());
+  } else {
+    if (env.OLLAMA_BASE_URL) providers.push(new OllamaProvider(env.OLLAMA_BASE_URL));
+    if (env.GEMINI_API_KEY) providers.push(new GeminiProvider(env.GEMINI_API_KEY));
+    if (env.ANTHROPIC_API_KEY) providers.push(new AnthropicProvider(env.ANTHROPIC_API_KEY));
+  }
+  logger.log(`Providers: ${providers.map((provider) => provider.id).join(', ') || 'none'}`);
 
   return new LlmGateway({
     providers,
     profiles: createProfiles({ ollamaModel: env.OLLAMA_MODEL }),
+    paidBudgetLeft: () => paid.budgetLeft(),
     record: async (record) => {
       await db.insert(llmCalls).values(record);
     },

@@ -4,6 +4,7 @@ export * from './llm/pricing.js';
 export * from './llm/gateway.js';
 export * from './llm/gemini.js';
 export * from './llm/ollama.js';
+export * from './llm/anthropic.js';
 export * from './quotes/quote.js';
 export * from './quotes/extract.js';
 export * from './quotes/document.js';

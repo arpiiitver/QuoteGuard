@@ -60,7 +60,13 @@ export function createEvalGateway(providerId: EvalProvider) {
     record: async (record) => void records.push(record),
     timeoutMs: 180_000,
   });
-  return { gateway, records, model: gateway.targets('free', 'negotiate')[0]!.model };
+  /** Ollama keeps old prompts in RAM, up to about 8 GB. Unloading the model gives it back. */
+  const freeMemory = async () => {
+    if (provider.id !== 'ollama') return;
+    const body = JSON.stringify({ model: ollamaModel, keep_alive: 0 });
+    await fetch(new URL('/api/generate', process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434'), { method: 'POST', body });
+  };
+  return { gateway, records, freeMemory, model: gateway.targets('free', 'negotiate')[0]!.model };
 }
 
 export async function mapLimit<T, R>(items: readonly T[], limit: number, run: (item: T, index: number) => Promise<R>): Promise<R[]> {

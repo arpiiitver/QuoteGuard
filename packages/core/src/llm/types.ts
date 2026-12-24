@@ -2,7 +2,7 @@ export type Mode = 'free' | 'paid';
 export type ProviderId = 'gemini' | 'ollama' | 'anthropic';
 
 /** Callers ask for a job, never for a model. Profiles decide which model does it. */
-export type Job = 'negotiate' | 'extract' | 'simulate';
+export type Job = 'negotiate' | 'extract';
 
 export interface Target {
   provider: ProviderId;

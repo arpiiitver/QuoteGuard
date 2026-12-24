@@ -1,17 +1,22 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import writeXlsxFile from 'write-excel-file/node';
+import { DEMO_DOCUMENTS } from './demo-documents.js';
 import { QUOTE_FIXTURES } from './quote-fixtures.js';
 import { fixturePath } from './files.js';
 
 await mkdir(new URL('.', fixturePath(QUOTE_FIXTURES[0]!)), { recursive: true });
-for (const fixture of QUOTE_FIXTURES) {
-  const path = fixturePath(fixture);
-  if (fixture.format === 'txt') await writeFile(path, `${fixture.lines.join('\n')}\n`);
-  if (fixture.format === 'pdf') await writeFile(path, await toPdf(fixture.lines));
-  if (fixture.format === 'xlsx') await writeFile(path, await toXlsx(fixture.lines));
+for (const fixture of QUOTE_FIXTURES) await writeDocument(fixturePath(fixture), fixture.lines);
+for (const { file, lines } of DEMO_DOCUMENTS) {
+  await writeDocument(new URL(`../../../apps/api/demo/${file}`, import.meta.url), lines.split('\n'));
 }
-console.log(`Wrote ${QUOTE_FIXTURES.length} files`);
+console.log(`Wrote ${QUOTE_FIXTURES.length + DEMO_DOCUMENTS.length} files`);
+
+async function writeDocument(path: URL, lines: string[]): Promise<void> {
+  if (path.pathname.endsWith('.pdf')) await writeFile(path, await toPdf(lines));
+  else if (path.pathname.endsWith('.xlsx')) await writeFile(path, await toXlsx(lines));
+  else await writeFile(path, `${lines.join('\n')}\n`);
+}
 
 async function toPdf(lines: string[]): Promise<Uint8Array> {
   const pdf = await PDFDocument.create({ updateMetadata: false });

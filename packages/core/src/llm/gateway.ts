@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
 import { z } from 'zod';
 import { listPriceUsd } from './pricing.js';
 import type { Profiles } from './profiles.js';
@@ -39,6 +40,8 @@ export interface GatewayOptions {
   record: CallRecorder;
   /** Called when a record can't be saved. The model's answer is still returned. */
   onRecordError?: (error: unknown) => void;
+  /** Asked before each paid call. False switches that call to the free models. */
+  paidBudgetLeft?: () => Promise<boolean>;
   sleep?: (ms: number) => Promise<void>;
   timeoutMs?: number;
 }
@@ -61,12 +64,12 @@ export class LlmGateway {
 
   /** The models that would be tried for a job, in order. */
   targets(mode: Mode, job: Job): Target[] {
-    const profile = this.options.profiles[mode];
-    if (!profile) throw new LlmError('fatal', `Mode "${mode}" is not available yet`);
-    return profile[job].filter((target) => this.providers.has(target.provider));
+    return this.options.profiles[mode][job].filter((target) => this.providers.has(target.provider));
   }
 
-  async generate<T>(options: GenerateOptions<T>): Promise<GenerateResult<T>> {
+  async generate<T>(requested: GenerateOptions<T>): Promise<GenerateResult<T>> {
+    const overBudget = requested.mode === 'paid' && this.options.paidBudgetLeft && !(await this.options.paidBudgetLeft());
+    const options: GenerateOptions<T> = overBudget ? { ...requested, mode: 'free' } : requested;
     const available = this.targets(options.mode, options.job);
     const targets = options.allowFallback === false ? available.slice(0, 1) : available;
     const callId = randomUUID();
@@ -102,6 +105,9 @@ export class LlmGateway {
     tryNumber: number,
   ): Promise<GenerateResult<T>> {
     const provider = this.providers.get(target.provider)!;
+    const span = trace.getTracer('quoteguard').startSpan(`${options.job} ${target.model}`, {
+      attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': target.provider, 'gen_ai.request.model': target.model },
+    });
     const startedAt = performance.now();
     let latencyMs: number | undefined;
 
@@ -119,9 +125,20 @@ export class LlmGateway {
         error: error ? error.message.slice(0, 1000) : null,
         ...usage,
         latencyMs: latencyMs ?? Math.round(performance.now() - startedAt),
-        billedUsd: options.mode === 'free' ? 0 : (listPrice ?? 0),
+        // Gemini runs on its free tier and Ollama is local, so only Claude is billed.
+        billedUsd: target.provider === 'anthropic' ? (listPrice ?? 0) : 0,
         listPriceUsd: listPrice,
       };
+      span.setAttributes({
+        'gen_ai.usage.input_tokens': usage.inputTokens,
+        'gen_ai.usage.output_tokens': usage.outputTokens,
+        'quoteguard.job': options.job,
+        'quoteguard.mode': options.mode,
+        'quoteguard.attempt': attempt,
+        'quoteguard.billed_usd': record.billedUsd,
+      });
+      if (error) span.setStatus({ code: SpanStatusCode.ERROR, message: record.error ?? undefined });
+      span.end();
       try {
         await this.options.record(record);
       } catch (recordError) {
@@ -149,7 +166,7 @@ export class LlmGateway {
     } catch (error) {
       const llmError =
         error instanceof LlmError ? error : new LlmError('fatal', String(error));
-      await save(usage, llmError);
+      await save(llmError.details.usage ?? usage, llmError);
       throw llmError;
     }
   }

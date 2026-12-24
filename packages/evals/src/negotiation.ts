@@ -10,7 +10,7 @@ const provider = argument('provider', 'ollama') as EvalProvider;
 const split = argument('split', 'test');
 const repeats = Number(argument('repeats', '1'));
 const scenarios = SCENARIOS.filter((scenario) => scenario.split === split);
-const { gateway, model } = createEvalGateway(provider);
+const { gateway, model, freeMemory } = createEvalGateway(provider);
 
 const db = createDb(process.env.DATABASE_URL!);
 const store = new KnowledgeStore(db, new LocalModels());
@@ -34,7 +34,8 @@ for (const [name, options] of Object.entries(VARIANTS)) {
   if (only && only !== name) continue;
   const jobs = Array.from({ length: repeats }, (_, seed) => scenarios.map((scenario) => ({ scenario, seed }))).flat();
   const startedAt = Date.now();
-  const scores: NegotiationScore[] = await mapLimit(jobs, 1, async ({ scenario, seed }) => {
+  const scores: NegotiationScore[] = await mapLimit(jobs, 1, async ({ scenario, seed }, index) => {
+    if (index % 8 === 7) await freeMemory();
     try {
       const run = await runNegotiation(gateway, scenario, { ...options, seed });
       if (seed === 0) {

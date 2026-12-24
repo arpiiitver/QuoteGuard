@@ -19,11 +19,18 @@
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.1.0",
     "zod": "^4.6.7",
-    "@quoteguard/db": "workspace:*"
+    "@quoteguard/db": "workspace:*",
+    "@nestjs/throttler": "^6.8.0",
+    "express": "^5.0.0",
+    "pg-boss": "^12.43.0",
+    "@opentelemetry/sdk-node": "^0.303.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.303.0"
   },
   "devDependencies": {
     "@types/node": "^22",
     "tsx": "^4.23.16",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "@types/express": "^5",
+    "@types/multer": "^2"
   }
 }

@@ -24,7 +24,7 @@ function scripted(id: ProviderId, script: (string | LlmError)[]): LlmProvider {
   };
 }
 
-function setup(providers: LlmProvider[], failRecording = false) {
+function setup(providers: LlmProvider[], failRecording = false, paidBudgetLeft?: () => Promise<boolean>) {
   const records: CallRecord[] = [];
   const sleeps: number[] = [];
   const recordErrors: unknown[] = [];
@@ -35,6 +35,7 @@ function setup(providers: LlmProvider[], failRecording = false) {
       if (failRecording) throw new Error('db down');
       records.push(record);
     },
+    paidBudgetLeft,
     onRecordError: (error) => recordErrors.push(error),
     sleep: async (ms) => void sleeps.push(ms),
   });
@@ -101,9 +102,17 @@ describe('LlmGateway', () => {
     expect(recordErrors).toHaveLength(1);
   });
 
-  it('rejects paid mode until it exists', async () => {
-    const { gateway } = setup([scripted('gemini', [])]);
-    await expect(gateway.generate({ ...request, mode: 'paid' })).rejects.toThrow('not available');
+  it('bills paid calls, and counts tokens even when the reply is unusable', async () => {
+    const cut = new LlmError('invalid_output', 'cut off', { usage });
+    const { gateway, records } = setup([scripted('anthropic', [cut, '{"price":4}'])]);
+    await gateway.generate({ ...request, mode: 'paid' });
+    expect(records.map((r) => r.billedUsd)).toEqual([0.00015, 0.00015]);
+  });
+
+  it('uses the free models once the paid budget is gone', async () => {
+    const { gateway, records } = setup([scripted('anthropic', []), scripted('gemini', ['{"price":4}'])], false, async () => false);
+    await gateway.generate({ ...request, mode: 'paid' });
+    expect(records).toMatchObject([{ provider: 'gemini', mode: 'free', billedUsd: 0 }]);
   });
 });
 
