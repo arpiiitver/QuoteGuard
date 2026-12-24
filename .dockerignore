@@ -1,0 +1,8 @@
+**/node_modules
+**/dist
+**/.turbo
+.cache
+.git
+.env
+.env.*
+!.env.example

@@ -1,0 +1,18 @@
+# Render blueprint: a free web service. Use a free Neon database for DATABASE_URL.
+services:
+  - type: web
+    name: quoteguard
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ADMIN_PASSCODE
+        sync: false
+      - key: PAID_BUDGET_USD
+        value: "2"
